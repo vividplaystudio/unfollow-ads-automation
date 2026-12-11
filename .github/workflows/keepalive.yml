@@ -1,0 +1,38 @@
+name: Keep scheduled jobs alive
+
+# GitHub turns off scheduled workflows in a public repository after 60 days
+# with no activity (docs: "disable and enable workflows"). This job re-enables
+# every scheduled workflow once a month through the GitHub API, which keeps
+# them (and itself) running without dummy commits. Added 2026-12-11 after
+# GitHub's warning that Opportunity Radar, App Discovery, the Apple Ads token
+# refresh and the Instagram prelogin watch would stop on ~2026-12-14.
+# "Fast Refresh" was turned off by hand on purpose and is left alone.
+
+on:
+  schedule:
+    - cron: "17 5 1 * *" # 05:17 UTC on the 1st of every month
+  workflow_dispatch:
+
+permissions:
+  actions: write
+
+jobs:
+  keepalive:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Re-enable the scheduled workflows
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -u
+          failed=0
+          for wf in keepalive.yml opportunity-radar.yml app-discovery.yml refresh-token.yml ig-prelogin-watch.yml; do
+            if gh api -X PUT "repos/$REPO/actions/workflows/$wf/enable" --silent; then
+              echo "enabled: $wf"
+            else
+              echo "::error::could not enable $wf"
+              failed=1
+            fi
+          done
+          exit $failed
